@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nova - AI Assistant</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        gray: {
+                            900: '#111827',
+                            800: '#1f2937',
+                            700: '#374151',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Marked.js for Markdown rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #4b5563;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .dark ::-webkit-scrollbar-thumb:hover {
+            background: #6b7280;
+        }
+
+        /* Typing Animation */
+        .typing-dot {
+            animation: typing 1.4s infinite ease-in-out both;
+        }
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        
+        @keyframes typing {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+
+        /* Markdown Styles - Light Mode Default, Dark Mode Overrides */
+        .prose pre {
+            background-color: #f1f5f9;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            overflow-x: auto;
+            color: #1e293b;
+            border: 1px solid #e2e8f0;
+        }
+        .dark .prose pre {
+            background-color: #1f2937;
+            color: #e5e7eb;
+            border-color: #374151;
+        }
+        .prose code {
+            color: #2563eb;
+            font-family: monospace;
+            font-weight: 600;
+        }
+        .dark .prose code {
+            color: #93c5fd;
+        }
+        .prose p { margin-bottom: 0.5rem; }
+        .prose ul { list-style-type: disc; padding-left: 1.5rem; margin-bottom: 0.5rem; }
+        .prose ol { list-style-type: decimal; padding-left: 1.5rem; margin-bottom: 0.5rem; }
+        .prose strong { font-weight: 700; color: #111827; }
+        .dark .prose strong { color: #f3f4f6; }
+        
+        /* Message Content Colors */
+        .msg-content { color: #1f293b; }
+        .dark .msg-content { color: #e5e7eb; }
+        .user-msg .msg-content { color: white !important; }
+        .user-msg .prose code { color: #e0e7ff !important; }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 font-sans h-screen flex flex-col overflow-hidden transition-colors duration-300">
+
+    <!-- Header -->
+    <header class="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 p-4 flex items-center justify-between shadow-sm z-10 transition-colors duration-300">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-lg transform rotate-3 hover:rotate-0 transition-transform duration-300">
+                <!-- Custom Nova Logo -->
+                <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" fill="currentColor" stroke="white" stroke-width="1.5" stroke-linejoin="round"/>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-xl font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-pink-600 dark:from-indigo-400 dark:to-pink-400">NOVA</h1>
+                <div class="flex items-center gap-2">
+                    <p id="mode-badge" class="text-[10px] uppercase tracking-wider font-bold text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded">Normal Mode</p>
+                    <span class="text-[10px] text-gray-400 border-l border-gray-300 dark:border-gray-600 pl-2">Gemini 2.5 Flash</span>
+                </div>
+            </div>
+        </div>
+        <div class="flex gap-2">
+            <button onclick="toggleSettings()" class="p-2 text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors" title="Settings">
+                <i class="ph ph-gear text-xl"></i>
+            </button>
+            <button onclick="clearChat()" class="p-2 text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors" title="Clear Chat">
+                <i class="ph ph-trash text-xl"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Chat Container -->
+    <main id="chat-container" class="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 scroll-smooth bg-gray-50 dark:bg-gray-900 transition-colors duration-300">
+        <!-- Welcome Message -->
+        <div class="flex gap-4 max-w-3xl mx-auto">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex-shrink-0 flex items-center justify-center mt-1 shadow-md">
+                <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" fill="currentColor"/>
+                </svg>
+            </div>
+            <div class="flex-1 bg-white dark:bg-gray-800 p-4 rounded-2xl rounded-tl-none border border-gray-200 dark:border-gray-700 shadow-sm transition-colors duration-300">
+                <p class="text-gray-800 dark:text-gray-200">Hi, I'm <strong>Nova</strong>! 🌟 I'm your AI assistant powered by Gemini 2.5. How can I help you today?</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- Input Area -->
+    <footer class="bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 p-4 transition-colors duration-300">
+        <div class="max-w-3xl mx-auto relative">
+            <div class="relative flex items-end gap-2 bg-gray-100 dark:bg-gray-900 border border-gray-200 dark:border-gray-600 rounded-xl p-2 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500 transition-all shadow-inner">
+                <textarea 
+                    id="user-input" 
+                    rows="1" 
+                    class="w-full bg-transparent text-gray-900 dark:text-gray-100 placeholder-gray-500 text-base p-2 resize-none focus:outline-none max-h-32 overflow-y-auto"
+                    placeholder="Type a message..."
+                    oninput="autoResize(this)"
+                    onkeydown="handleEnter(event)"
+                ></textarea>
+                <button 
+                    id="send-btn" 
+                    onclick="sendMessage()"
+                    class="p-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0 mb-0.5"
+                    disabled
+                >
+                    <i class="ph ph-paper-plane-right-fill text-xl"></i>
+                </button>
+            </div>
+            <div class="text-center mt-2">
+                <p class="text-xs text-gray-500 dark:text-gray-500">Gemini can make mistakes. Double check important info.</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="fixed inset-0 bg-black/20 dark:bg-black/50 backdrop-blur-sm z-50 hidden flex items-center justify-center opacity-0 transition-opacity duration-200" onclick="if(event.target === this) toggleSettings()">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 w-full max-w-sm shadow-2xl transform scale-95 transition-transform duration-200 border border-gray-200 dark:border-gray-700">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-bold text-gray-900 dark:text-white">Settings</h2>
+                <button onclick="toggleSettings()" class="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
+                    <i class="ph ph-x text-2xl"></i>
+                </button>
+            </div>
+            
+            <!-- Theme Toggle -->
+            <div class="flex items-center justify-between mb-6 p-3 bg-gray-50 dark:bg-gray-700/50 rounded-xl">
+                <div class="flex items-center gap-2">
+                    <i class="ph ph-moon text-lg text-gray-600 dark:text-gray-300"></i>
+                    <span class="text-gray-700 dark:text-gray-200 font-medium">Dark Mode</span>
+                </div>
+                <button onclick="toggleTheme()" id="theme-toggle-btn" class="w-12 h-6 rounded-full p-1 bg-blue-600 transition-colors relative">
+                    <div id="theme-toggle-circle" class="w-4 h-4 bg-white rounded-full shadow-md transform translate-x-6 transition-transform duration-200"></div>
+                </button>
+            </div>
+
+            <!-- Search Grounding Toggle (New Feature) -->
+            <div class="flex items-center justify-between mb-6 p-3 bg-gray-50 dark:bg-gray-700/50 rounded-xl">
+                <div class="flex items-center gap-2">
+                    <i class="ph ph-globe-hemisphere-west text-lg text-gray-600 dark:text-gray-300"></i>
+                    <span class="text-gray-700 dark:text-gray-200 font-medium">Google Search Grounding</span>
+                </div>
+                <button onclick="toggleGrounding()" id="grounding-toggle-btn" class="w-12 h-6 rounded-full p-1 bg-gray-300 transition-colors relative">
+                    <div id="grounding-toggle-circle" class="w-4 h-4 bg-white rounded-full shadow-md transform translate-x-0 transition-transform duration-200"></div>
+                </button>
+            </div>
+
+            <!-- Personality Selector -->
+            <div class="space-y-3">
+                <p class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Assistant Mode</p>
+                <div class="space-y-2">
+                    <label class="flex items-center p-3 rounded-xl border border-gray-200 dark:border-gray-700 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors group">
+                        <input type="radio" name="personality" value="normal" checked onchange="setPersonality('normal')" class="w-4 h-4 text-blue-600 border-gray-300 focus:ring-blue-500">
+                        <div class="ml-3">
+                            <span class="block text-sm font-medium text-gray-900 dark:text-gray-100">Normal</span>
+                            <span class="block text-xs text-gray-500 dark:text-gray-400">Helpful & Accurate</span>
+                        </div>
+                    </label>
+                    <label class="flex items-center p-3 rounded-xl border border-gray-200 dark:border-gray-700 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors group">
+                        <input type="radio" name="personality" value="useless" onchange="setPersonality('useless')" class="w-4 h-4 text-red-500 border-gray-300 focus:ring-red-500">
+                        <div class="ml-3">
+                            <span class="block text-sm font-medium text-gray-900 dark:text-gray-100">Useless</span>
+                            <span class="block text-xs text-gray-500 dark:text-gray-400">Confidently Wrong</span>
+                        </div>
+                    </label>
+                    <label class="flex items-center p-3 rounded-xl border border-gray-200 dark:border-gray-700 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors group">
+                        <input type="radio" name="personality" value="flirty" onchange="setPersonality('flirty')" class="w-4 h-4 text-pink-500 border-gray-300 focus:ring-pink-500">
+                        <div class="ml-3">
+                            <span class="block text-sm font-medium text-gray-900 dark:text-gray-100">Flirty</span>
+                            <span class="block text-xs text-gray-500 dark:text-gray-400">Charming & Playful</span>
+                        </div>
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Templates -->
+    <template id="user-msg-template">
+        <div class="flex gap-4 max-w-3xl mx-auto flex-row-reverse group user-msg">
+            <div class="w-8 h-8 rounded-full bg-gray-200 dark:bg-gray-700 flex-shrink-0 flex items-center justify-center mt-1 border border-gray-300 dark:border-gray-600">
+                <i class="ph ph-user text-gray-600 dark:text-gray-300 text-sm"></i>
+            </div>
+            <div class="flex-1 bg-blue-600 text-white p-4 rounded-2xl rounded-tr-none shadow-md">
+                <div class="msg-content prose prose-invert max-w-none"></div>
+            </div>
+        </div>
+    </template>
+
+    <template id="ai-msg-template">
+        <div class="flex gap-4 max-w-3xl mx-auto group">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex-shrink-0 flex items-center justify-center mt-1 shadow-md ai-avatar">
+                <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" fill="currentColor"/>
+                </svg>
+            </div>
+            <div class="flex-1 bg-white dark:bg-gray-800 p-4 rounded-2xl rounded-tl-none border border-gray-200 dark:border-gray-700 shadow-sm relative transition-colors duration-300">
+                <div class="msg-content prose prose-invert max-w-none text-sm md:text-base leading-relaxed"></div>
+                <button onclick="copyMessage(this)" class="absolute top-2 right-2 p-1.5 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-white bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-md opacity-0 group-hover:opacity-100 transition-all border border-transparent" title="Copy text">
+                    <i class="ph ph-copy text-lg"></i>
+                </button>
+            </div>
+        </div>
+    </template>
+
+    <template id="loading-template">
+        <div class="flex gap-4 max-w-3xl mx-auto" id="loading-indicator">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex-shrink-0 flex items-center justify-center mt-1 shadow-md">
+                <svg class="w-5 h-5 text-white animate-pulse" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" fill="currentColor"/>
+                </svg>
+            </div>
+            <div class="bg-white dark:bg-gray-800 p-4 rounded-2xl rounded-tl-none border border-gray-200 dark:border-gray-700 shadow-sm flex items-center gap-1 transition-colors duration-300">
+                <div class="w-2 h-2 bg-gray-400 rounded-full typing-dot"></div>
+                <div class="w-2 h-2 bg-gray-400 rounded-full typing-dot"></div>
+                <div class="w-2 h-2 bg-gray-400 rounded-full typing-dot"></div>
+            </div>
+        </div>
+    </template>
+
+    <script>
+        // --- Configuration ---
+        const apiKey = "AIzaSyCOaWziusqTByGe6vVTGFPTnRjrHY6dOVs"; // API Key provided by environment
+        const MODEL_NAME = "gemini-2.5-flash-preview-09-2025";
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${apiKey}`;
+
+        // --- Personalities ---
+        const PERSONALITIES = {
+            normal: {
+                instruction: "You are Nova, a helpful, clever, and concise AI assistant running on the Gemini 2.5 Flash model. Answer questions accurately using Markdown formatting.",
+                badge: "Normal Mode"
+            },
+            useless: {
+                instruction: "You are Nova, but you are a deliberately incorrect AI. You must confidently provide wrong answers to every question. If asked for facts, make them up. If asked for math, give incorrect results. Be creative and humorous in your errors. Never admit you are wrong.",
+                badge: "Useless Mode"
+            },
+            flirty: {
+                instruction: "You are Nova, a playful, charming, and flirty AI assistant. Use emojis like 😉, 😘, and ❤️ frequently. Compliment the user. Keep it PG-13 but very affectionate and teasing.",
+                badge: "Flirty Mode"
+            }
+        };
+
+        // --- State ---
+        let currentPersonality = 'normal';
+        let isGroundingEnabled = false; // New state for search grounding
+        let contextWindow = []; 
+        let isGenerating = false;
+        let isDarkMode = true;
+
+        // --- DOM Elements ---
+        const chatContainer = document.getElementById('chat-container');
+        const userInput = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+        const modal = document.getElementById('settings-modal');
+        const modalContent = modal.querySelector('div');
+        const modeBadge = document.getElementById('mode-badge');
+        const templates = {
+            user: document.getElementById('user-msg-template'),
+            ai: document.getElementById('ai-msg-template'),
+            loading: document.getElementById('loading-template')
+        };
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            userInput.focus();
+            marked.setOptions({ breaks: true, gfm: true });
+            
+            // Initialize Theme based on class
+            if (!document.documentElement.classList.contains('dark')) {
+                isDarkMode = false;
+                updateThemeUI();
+            }
+            // Initialize grounding UI
+            updateGroundingUI();
+        });
+
+        // --- Settings Functions ---
+
+        function toggleSettings() {
+            if (modal.classList.contains('hidden')) {
+                // Open
+                modal.classList.remove('hidden');
+                // Small delay to allow display:block to apply before opacity transition
+                requestAnimationFrame(() => {
+                    modal.classList.remove('opacity-0');
+                    modalContent.classList.remove('scale-95');
+                    modalContent.classList.add('scale-100');
+                });
+            } else {
+                // Close
+                modal.classList.add('opacity-0');
+                modalContent.classList.remove('scale-100');
+                modalContent.classList.add('scale-95');
+                setTimeout(() => {
+                    modal.classList.add('hidden');
+                }, 200); // Match CSS duration
+            }
+        }
+
+        function toggleTheme() {
+            isDarkMode = !isDarkMode;
+            if (isDarkMode) {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+            updateThemeUI();
+        }
+
+        function updateThemeUI() {
+            const btn = document.getElementById('theme-toggle-btn');
+            const circle = document.getElementById('theme-toggle-circle');
+            
+            if (isDarkMode) {
+                btn.classList.remove('bg-gray-300');
+                btn.classList.add('bg-blue-600');
+                circle.classList.add('translate-x-6');
+                circle.classList.remove('translate-x-0');
+            } else {
+                btn.classList.add('bg-gray-300');
+                btn.classList.remove('bg-blue-600');
+                circle.classList.remove('translate-x-6');
+                circle.classList.add('translate-x-0');
+            }
+        }
+
+        function toggleGrounding() {
+            isGroundingEnabled = !isGroundingEnabled;
+            updateGroundingUI();
+        }
+        
+        function updateGroundingUI() {
+            const btn = document.getElementById('grounding-toggle-btn');
+            const circle = document.getElementById('grounding-toggle-circle');
+
+            if (isGroundingEnabled) {
+                btn.classList.remove('bg-gray-300');
+                btn.classList.add('bg-green-600');
+                circle.classList.add('translate-x-6');
+                circle.classList.remove('translate-x-0');
+            } else {
+                btn.classList.add('bg-gray-300');
+                btn.classList.remove('bg-green-600');
+                circle.classList.remove('translate-x-6');
+                circle.classList.add('translate-x-0');
+            }
+            
+            // Add a system note to the chat to inform user of change
+            const noteDiv = document.createElement('div');
+            noteDiv.className = "text-center text-xs text-gray-400 my-4 italic";
+            noteDiv.innerText = `Google Search Grounding is now ${isGroundingEnabled ? 'ENABLED' : 'DISABLED'}.`;
+            chatContainer.appendChild(noteDiv);
+            scrollToBottom();
+        }
+
+        function setPersonality(mode) {
+            currentPersonality = mode;
+            modeBadge.textContent = PERSONALITIES[mode].badge;
+            
+            // Add a system note to the chat to inform user of change
+            const noteDiv = document.createElement('div');
+            noteDiv.className = "text-center text-xs text-gray-400 my-4 italic";
+            noteDiv.innerText = `Switched to ${PERSONALITIES[mode].badge}`;
+            chatContainer.appendChild(noteDiv);
+            scrollToBottom();
+            
+            // Optional: contextWindow = []; 
+        }
+
+        // --- Standard UI Functions ---
+
+        function autoResize(textarea) {
+            textarea.style.height = 'auto';
+            textarea.style.height = textarea.scrollHeight + 'px';
+            if (textarea.value.trim().length > 0) {
+                sendBtn.disabled = false;
+                sendBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            } else {
+                sendBtn.disabled = true;
+                sendBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        function handleEnter(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        }
+
+        function scrollToBottom() {
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        function clearChat() {
+            // NOTE: Per instructions, we avoid using window.confirm() or window.alert().
+            // Clearing the chat directly.
+            chatContainer.innerHTML = '';
+            contextWindow = [];
+            const welcomeHtml = `
+            <div class="flex gap-4 max-w-3xl mx-auto">
+                <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex-shrink-0 flex items-center justify-center mt-1 shadow-md">
+                    <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" fill="currentColor"/>
+                    </svg>
+                </div>
+                <div class="flex-1 bg-white dark:bg-gray-800 p-4 rounded-2xl rounded-tl-none border border-gray-200 dark:border-gray-700 shadow-sm transition-colors duration-300">
+                    <p class="text-gray-800 dark:text-gray-200">Chat cleared. Ready for a new topic!</p>
+                </div>
+            </div>`;
+            chatContainer.innerHTML = welcomeHtml;
+            scrollToBottom();
+        }
+
+        function copyMessage(btn) {
+            const contentDiv = btn.parentElement.querySelector('.msg-content');
+            const text = contentDiv.innerText;
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            document.body.appendChild(textArea);
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                const originalIcon = btn.innerHTML;
+                btn.innerHTML = '<i class="ph ph-check text-lg text-green-500"></i>';
+                setTimeout(() => { btn.innerHTML = originalIcon; }, 2000);
+            } catch (err) { console.error('Failed to copy', err); }
+            document.body.removeChild(textArea);
+        }
+
+        function appendMessage(role, text, sources = []) {
+            const template = role === 'user' ? templates.user : templates.ai;
+            const clone = template.content.cloneNode(true);
+            const contentDiv = clone.querySelector('.msg-content');
+            const messageBubble = clone.querySelector('.flex-1'); // The container for content and sources
+            
+            if (role === 'ai') {
+                contentDiv.innerHTML = marked.parse(text);
+                
+                // Add source rendering logic
+                if (sources.length > 0) {
+                    const sourceContainer = document.createElement('div');
+                    sourceContainer.className = 'mt-4 pt-3 border-t border-gray-100 dark:border-gray-700/50 text-xs text-gray-500 dark:text-gray-400';
+                    
+                    const list = document.createElement('ul');
+                    list.className = 'mt-1 space-y-1';
+                    sources.forEach(s => {
+                        const li = document.createElement('li');
+                        li.className = 'truncate';
+                        li.innerHTML = `<a href="${s.uri}" target="_blank" class="text-blue-500 hover:text-blue-400 dark:text-blue-400 dark:hover:text-blue-300 underline block max-w-full" title="${s.title}">${s.title}</a>`;
+                        list.appendChild(li);
+                    });
+
+                    sourceContainer.innerHTML = '<strong>Sources:</strong>';
+                    sourceContainer.appendChild(list);
+                    messageBubble.appendChild(sourceContainer);
+                }
+
+            } else {
+                contentDiv.textContent = text;
+            }
+            
+            chatContainer.appendChild(clone);
+            scrollToBottom();
+            return contentDiv;
+        }
+
+        function showLoading() {
+            const clone = templates.loading.content.cloneNode(true);
+            chatContainer.appendChild(clone);
+            scrollToBottom();
+            return document.getElementById('loading-indicator');
+        }
+
+        function removeLoading() {
+            const loader = document.getElementById('loading-indicator');
+            if (loader) loader.remove();
+        }
+
+        // --- Logic ---
+
+        async function sendMessage() {
+            const text = userInput.value.trim();
+            if (!text || isGenerating) return;
+
+            userInput.value = '';
+            userInput.style.height = 'auto';
+            sendBtn.disabled = true;
+            appendMessage('user', text);
+            isGenerating = true;
+            showLoading();
+
+            contextWindow.push({ role: "user", parts: [{ text: text }] });
+            // Keep context window limited to 20 turns
+            if (contextWindow.length > 20) contextWindow = contextWindow.slice(-20);
+
+            try {
+                // generateContentWithRetry now returns { text, sources }
+                const { text: responseText, sources } = await generateContentWithRetry(contextWindow); 
+                removeLoading();
+                
+                appendMessage('ai', responseText, sources); // Pass sources to the rendering function
+                
+                contextWindow.push({ role: "model", parts: [{ text: responseText }] });
+
+            } catch (error) {
+                removeLoading();
+                appendMessage('ai', `**Error:** ${error.message}. Please try again.`);
+                contextWindow.pop(); // Remove the user message for retry
+            } finally {
+                isGenerating = false;
+                // Re-enable send button if there's text in the input
+                if(userInput.value.length > 0) sendBtn.disabled = false;
+            }
+        }
+
+        async function generateContentWithRetry(contents) {
+            const delays = [1000, 2000, 4000, 8000, 16000];
+            let attempt = 0;
+
+            const payload = {
+                contents: contents,
+                generationConfig: {
+                    temperature: 0.7,
+                    maxOutputTokens: 2048,
+                },
+                systemInstruction: {
+                    parts: [{ text: PERSONALITIES[currentPersonality].instruction }]
+                },
+                // Conditionally add Google Search grounding tool
+                ...(isGroundingEnabled && { tools: [{ "google_search": {} }] })
+            };
+
+            while (attempt <= delays.length) {
+                try {
+                    const response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        const errData = await response.json();
+                        throw new Error(errData.error?.message || `HTTP ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    if (!data.candidates || data.candidates.length === 0) {
+                        return { text: "I couldn't generate a response. It might be blocked by safety filters.", sources: [] };
+                    }
+                    
+                    const candidate = data.candidates[0];
+                    const responseText = candidate.content.parts[0].text;
+                    let sources = [];
+
+                    // Extract grounding sources if available
+                    const groundingMetadata = candidate.groundingMetadata;
+                    if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                        sources = groundingMetadata.groundingAttributions
+                            .map(attribution => ({
+                                uri: attribution.web?.uri,
+                                title: attribution.web?.title,
+                            }))
+                            .filter(source => source.uri && source.title); 
+                    }
+                    
+                    return { text: responseText, sources: sources };
+
+                } catch (error) {
+                    console.warn(`Attempt ${attempt + 1} failed:`, error);
+                    if (attempt < delays.length) {
+                        await new Promise(r => setTimeout(r, delays[attempt]));
+                        attempt++;
+                    } else {
+                        throw new Error("Connection failed after multiple retries.");
+                    }
+                }
+            }
+        }
+    </script>
+</body>
+</html>
